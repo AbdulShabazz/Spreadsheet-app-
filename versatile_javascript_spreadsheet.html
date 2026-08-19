@@ -1,0 +1,1120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Versatile JavaScript Spreadsheet</title>
+<style>
+  :root{
+    --ui-bg:#f6f7f9;
+    --panel:#ffffff;
+    --grid:#d9dde4;
+    --grid-dark:#b9c0cb;
+    --text:#171a21;
+    --muted:#5f6875;
+    --accent:#1769e0;
+    --accent-soft:#e9f1ff;
+    --header:#f0f2f5;
+    --cell-w:112px;
+    --row-h:28px;
+    --row-header-w:52px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    display:flex;
+    flex-direction:column;
+    font:13px/1.35 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    color:var(--text);
+    background:var(--ui-bg);
+    overflow:hidden;
+  }
+  button,input,select{font:inherit}
+  button{
+    border:1px solid var(--grid-dark);
+    background:#fff;
+    border-radius:5px;
+    padding:6px 9px;
+    color:var(--text);
+    cursor:pointer;
+  }
+  button:hover{background:#f7f9fc}
+  button.active{background:var(--accent-soft);border-color:var(--accent);color:#0d4fb1}
+  .toolbar{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    padding:7px 9px;
+    background:var(--panel);
+    border-bottom:1px solid var(--grid);
+    flex-wrap:wrap;
+    z-index:20;
+  }
+  .group{
+    display:flex;
+    align-items:center;
+    gap:5px;
+    padding-right:8px;
+    margin-right:2px;
+    border-right:1px solid var(--grid);
+  }
+  .group:last-child{border-right:0}
+  .toolbar label{display:flex;align-items:center;gap:5px;color:var(--muted)}
+  .toolbar input[type="color"]{
+    width:31px;height:29px;padding:2px;border:1px solid var(--grid-dark);border-radius:5px;background:#fff;
+  }
+  .formula-row{
+    display:grid;
+    grid-template-columns:92px 38px 1fr;
+    align-items:center;
+    min-height:36px;
+    border-bottom:1px solid var(--grid);
+    background:var(--panel);
+    z-index:19;
+  }
+  #nameBox{
+    height:29px;margin-left:8px;border:1px solid var(--grid-dark);border-radius:4px;padding:4px 7px;
+    text-transform:uppercase;
+  }
+  .fx{font-weight:600;color:var(--muted);text-align:center}
+  #formulaBar{
+    height:29px;margin-right:8px;border:1px solid var(--grid-dark);border-radius:4px;padding:4px 8px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  .status{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    padding:5px 10px;
+    border-top:1px solid var(--grid);
+    background:var(--panel);
+    color:var(--muted);
+    white-space:nowrap;
+  }
+  #gridViewport{
+    flex:1;
+    overflow:auto;
+    position:relative;
+    background:#fff;
+  }
+  table{
+    border-collapse:separate;
+    border-spacing:0;
+    table-layout:fixed;
+    width:max-content;
+    min-width:100%;
+  }
+  th,td{
+    border-right:1px solid var(--grid);
+    border-bottom:1px solid var(--grid);
+    height:var(--row-h);
+    min-height:var(--row-h);
+  }
+  th{
+    background:var(--header);
+    color:#4c5562;
+    font-weight:600;
+    text-align:center;
+    user-select:none;
+  }
+  thead th{position:sticky;top:0;z-index:8}
+  .corner{left:0;z-index:10;width:var(--row-header-w);min-width:var(--row-header-w)}
+  .col-header{width:var(--cell-w);min-width:var(--cell-w)}
+  .row-header{
+    position:sticky;
+    left:0;
+    z-index:7;
+    width:var(--row-header-w);
+    min-width:var(--row-header-w);
+  }
+  td.cell{
+    width:var(--cell-w);
+    min-width:var(--cell-w);
+    max-width:var(--cell-w);
+    padding:3px 6px;
+    overflow:hidden;
+    white-space:nowrap;
+    text-overflow:ellipsis;
+    background:#fff;
+    cursor:cell;
+    position:relative;
+    outline:none;
+    vertical-align:middle;
+  }
+  td.cell.selected{box-shadow:inset 0 0 0 1px var(--accent);background-color:var(--accent-soft)}
+  td.cell.active{
+    box-shadow:inset 0 0 0 2px var(--accent);
+    z-index:2;
+  }
+  td.cell.ref-highlight{box-shadow:inset 0 0 0 2px #9859d6}
+  td.cell.error{color:#b42318}
+  td.cell.editing{
+    overflow:visible;
+    white-space:pre;
+    z-index:12;
+    box-shadow:inset 0 0 0 2px var(--accent);
+  }
+  #editor{
+    position:absolute;
+    display:none;
+    z-index:50;
+    min-width:112px;
+    min-height:28px;
+    resize:none;
+    padding:4px 6px;
+    border:2px solid var(--accent);
+    outline:0;
+    background:#fff;
+    font:13px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    overflow:hidden;
+  }
+  dialog{
+    width:min(820px,calc(100vw - 32px));
+    max-height:80vh;
+    border:1px solid var(--grid-dark);
+    border-radius:8px;
+    padding:0;
+    box-shadow:0 18px 60px rgba(0,0,0,.22);
+  }
+  dialog::backdrop{background:rgba(20,25,35,.35)}
+  .dialog-head{
+    display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid var(--grid)
+  }
+  .dialog-body{padding:14px 16px 18px;overflow:auto;max-height:calc(80vh - 54px)}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .help-grid{display:grid;grid-template-columns:170px 1fr;gap:5px 14px}
+  .help-grid code{white-space:nowrap}
+  .small{font-size:12px;color:var(--muted)}
+  .kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;border:1px solid var(--grid-dark);border-bottom-width:2px;border-radius:4px;padding:1px 5px;background:#fafafa}
+  @media (max-width:700px){
+    :root{--cell-w:100px}
+    .toolbar{max-height:116px;overflow:auto}
+    .group{border-right:0}
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <div class="group">
+    <button id="newBtn" title="Clear all cells">New</button>
+    <button id="saveBtn" title="Download workbook as JSON">Save JSON</button>
+    <button id="loadBtn" title="Open a saved JSON workbook">Load JSON</button>
+    <input id="fileInput" type="file" accept=".json,application/json" hidden>
+  </div>
+  <div class="group">
+    <button id="boldBtn" title="Bold"><b>B</b></button>
+    <button id="italicBtn" title="Italic"><i>I</i></button>
+    <select id="alignSelect" title="Horizontal justification" aria-label="Horizontal justification">
+      <option value="left">Left</option>
+      <option value="center">Center</option>
+      <option value="right">Right</option>
+    </select>
+  </div>
+  <div class="group">
+    <label title="Cell background">Fill <input id="bgColor" type="color" value="#ffffff"></label>
+    <label title="Font color">Text <input id="textColor" type="color" value="#171a21"></label>
+    <button id="clearFormatBtn">Clear format</button>
+  </div>
+  <div class="group">
+    <button id="recalcBtn">Recalculate</button>
+    <button id="addRowsBtn">+50 rows</button>
+    <button id="addColsBtn">+10 cols</button>
+  </div>
+  <div class="group">
+    <button id="helpBtn">Formula help</button>
+  </div>
+</div>
+
+<div class="formula-row">
+  <input id="nameBox" value="A1" aria-label="Cell address">
+  <div class="fx">fx</div>
+  <input id="formulaBar" spellcheck="false" autocomplete="off" aria-label="Formula">
+</div>
+
+<div id="gridViewport">
+  <table id="sheet">
+    <thead><tr id="colHeaders"><th class="corner"></th></tr></thead>
+    <tbody id="sheetBody"></tbody>
+  </table>
+  <textarea id="editor" spellcheck="false"></textarea>
+</div>
+
+<div class="status">
+  <span id="statusLeft">Ready</span>
+  <span id="statusRight">100 rows × 26 columns</span>
+</div>
+
+<dialog id="helpDialog">
+  <div class="dialog-head">
+    <strong>Formula and addressing reference</strong>
+    <button id="closeHelpBtn">Close</button>
+  </div>
+  <div class="dialog-body">
+    <p>Any cell beginning with <code>=</code> is evaluated as a JavaScript expression. Cell references are available as variables.</p>
+    <div class="help-grid">
+      <code>=A1 + B1 * 2</code><span>Relative cell references.</span>
+      <code>=$A$1 + B1</code><span>Absolute column and row for A1.</span>
+      <code>=$A1 + A$1</code><span>Mixed absolute/relative addressing.</span>
+      <code>=SUM(A1:B10)</code><span>Range expression. Ranges evaluate to arrays.</span>
+      <code>=Math.sqrt(A1)</code><span>Native JavaScript globals are available.</span>
+      <code>=A1 &gt; 10 ? "high" : "low"</code><span>Any JavaScript expression, including ternaries and functions.</span>
+      <code>=NOW()</code><span>Current date/time.</span>
+      <code>=TODAY()</code><span>Current local date at midnight.</span>
+      <code>=DATETIME(2026,8,18,13,12,30,250)</code><span>Create a local date/time. Month is 1–12.</span>
+      <code>=YEAR(A1), MONTH(A1), DAY(A1)</code><span>Date components.</span>
+      <code>=WEEK(A1), WEEKDAY(A1)</code><span>ISO week number and Monday-based weekday (1–7).</span>
+      <code>=HOUR(A1), MINUTE(A1)</code><span>Time components.</span>
+      <code>=SECOND(A1), MILLISECOND(A1)</code><span>Sub-minute components.</span>
+      <code>=DAYS(A1,B1)</code><span>Difference B1 − A1 in days.</span>
+      <code>=MONTHS(A1,B1)</code><span>Fractional calendar-month difference.</span>
+      <code>=WEEKS(A1,B1)</code><span>Difference in weeks.</span>
+      <code>=HOURS(A1,B1)</code><span>Difference in hours.</span>
+      <code>=MINUTES(A1,B1)</code><span>Difference in minutes.</span>
+      <code>=SECONDS(A1,B1)</code><span>Difference in seconds.</span>
+      <code>=MILLISECONDS(A1,B1)</code><span>Difference in milliseconds.</span>
+      <code>=ADD_DAYS(A1,30)</code><span>Add/subtract date units. Also ADD_MONTHS, ADD_WEEKS, ADD_HOURS, ADD_MINUTES, ADD_SECONDS, ADD_MILLISECONDS.</span>
+      <code>=DATE_FORMAT(A1)</code><span>Local display as YYYY-MM-DD HH:mm:ss.SSS.</span>
+    </div>
+    <p class="small">Copy/paste inside this page adjusts relative references while preserving <code>$</code>-anchored row/column components. Formulas are JavaScript expressions, not statements. Circular references return an error.</p>
+    <p class="small"><span class="kbd">Enter</span> commit/move down · <span class="kbd">Tab</span> commit/move right · <span class="kbd">F2</span> edit · <span class="kbd">Ctrl/Cmd+C</span> copy · <span class="kbd">Ctrl/Cmd+V</span> paste · <span class="kbd">Delete</span> clear cells · <span class="kbd">Shift+click</span> extend selection.</p>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  "use strict";
+
+  const DEFAULT_ROWS = 100;
+  const DEFAULT_COLS = 26;
+  const MAX_ROWS = 1000;
+  const MAX_COLS = 200;
+  const STORAGE_KEY = "versatile-js-spreadsheet-v1";
+
+  let rows = DEFAULT_ROWS;
+  let cols = DEFAULT_COLS;
+  let cells = Object.create(null);
+  let active = {row:0, col:0};
+  let anchor = {row:0, col:0};
+  let selection = {r1:0,c1:0,r2:0,c2:0};
+  let mouseSelecting = false;
+  let editAddr = null;
+  let internalClipboard = null;
+  let calcCache = new Map();
+
+  const sheet = document.getElementById("sheet");
+  const colHeaders = document.getElementById("colHeaders");
+  const sheetBody = document.getElementById("sheetBody");
+  const viewport = document.getElementById("gridViewport");
+  const editor = document.getElementById("editor");
+  const formulaBar = document.getElementById("formulaBar");
+  const nameBox = document.getElementById("nameBox");
+  const statusLeft = document.getElementById("statusLeft");
+  const statusRight = document.getElementById("statusRight");
+
+  const boldBtn = document.getElementById("boldBtn");
+  const italicBtn = document.getElementById("italicBtn");
+  const alignSelect = document.getElementById("alignSelect");
+  const bgColor = document.getElementById("bgColor");
+  const textColor = document.getElementById("textColor");
+
+  function colToName(index){
+    let n = index + 1, s = "";
+    while(n > 0){
+      const r = (n - 1) % 26;
+      s = String.fromCharCode(65 + r) + s;
+      n = Math.floor((n - 1) / 26);
+    }
+    return s;
+  }
+
+  function nameToCol(name){
+    let n = 0;
+    for(const ch of name.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
+    return n - 1;
+  }
+
+  function addrOf(row,col){ return colToName(col) + (row + 1); }
+
+  function parseAddr(ref){
+    const clean = String(ref).replace(/\$/g,"").toUpperCase();
+    const m = /^([A-Z]{1,3})(\d+)$/.exec(clean);
+    if(!m) return null;
+    return {row:Number(m[2])-1, col:nameToCol(m[1])};
+  }
+
+  function normalizeAddr(ref){
+    const p = parseAddr(ref);
+    return p ? addrOf(p.row,p.col) : null;
+  }
+
+  function getCell(addr){
+    return cells[addr] || {raw:"", style:{}};
+  }
+
+  function ensureCell(addr){
+    return cells[addr] ||= {raw:"", style:{}};
+  }
+
+  function isEmptyCellObject(cell){
+    return !cell.raw && (!cell.style || Object.keys(cell.style).length === 0);
+  }
+
+  function cleanupCell(addr){
+    const c = cells[addr];
+    if(c && isEmptyCellObject(c)) delete cells[addr];
+  }
+
+  function coerceLiteral(raw){
+    if(raw === "") return "";
+    const t = raw.trim();
+    if(t === "") return raw;
+    if(/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(t)) return Number(t);
+    if(/^true$/i.test(t)) return true;
+    if(/^false$/i.test(t)) return false;
+    if(/^null$/i.test(t)) return null;
+    return raw;
+  }
+
+  function asDate(value){
+    if(value instanceof Date && !Number.isNaN(value.getTime())) return new Date(value.getTime());
+    if(typeof value === "number") {
+      const d = new Date(value);
+      if(!Number.isNaN(d.getTime())) return d;
+    }
+    if(typeof value === "string"){
+      const d = new Date(value);
+      if(!Number.isNaN(d.getTime())) return d;
+    }
+    throw new Error("Invalid date value");
+  }
+
+  function pad(n,w=2){ return String(Math.trunc(Math.abs(n))).padStart(w,"0"); }
+
+  function dateFormat(v){
+    const d = asDate(v);
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(),3)}`;
+  }
+
+  function isoWeek(v){
+    const d0 = asDate(v);
+    const d = new Date(Date.UTC(d0.getFullYear(), d0.getMonth(), d0.getDate()));
+    const day = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - day);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(),0,1));
+    return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  }
+
+  function monthDiff(a,b){
+    const d1 = asDate(a), d2 = asDate(b);
+    const sign = d2 >= d1 ? 1 : -1;
+    const start = sign > 0 ? d1 : d2;
+    const end = sign > 0 ? d2 : d1;
+    let whole = (end.getFullYear()-start.getFullYear())*12 + (end.getMonth()-start.getMonth());
+    const anchor = new Date(start.getTime());
+    anchor.setMonth(anchor.getMonth()+whole);
+    if(anchor > end){
+      whole--;
+      anchor.setMonth(anchor.getMonth()-1);
+    }
+    const next = new Date(anchor.getTime());
+    next.setMonth(next.getMonth()+1);
+    const fraction = next.getTime() === anchor.getTime() ? 0 : (end-anchor)/(next-anchor);
+    return sign*(whole+fraction);
+  }
+
+  function flatten(values){
+    return values.flat(Infinity);
+  }
+
+  function numeric(values){
+    return flatten(values).map(Number).filter(Number.isFinite);
+  }
+
+  function rangeValues(a,b, stack){
+    const p1 = parseAddr(a), p2 = parseAddr(b);
+    if(!p1 || !p2) throw new Error("Invalid range");
+    const r1=Math.min(p1.row,p2.row), r2=Math.max(p1.row,p2.row);
+    const c1=Math.min(p1.col,p2.col), c2=Math.max(p1.col,p2.col);
+    const out=[];
+    for(let r=r1;r<=r2;r++){
+      const row=[];
+      for(let c=c1;c<=c2;c++) row.push(evaluateCell(addrOf(r,c), stack));
+      out.push(row);
+    }
+    return out;
+  }
+
+  function helpersFor(stack){
+    const ms = (a,b) => asDate(b)-asDate(a);
+    const add = (v, fn) => { const d=asDate(v); fn(d); return d; };
+    return {
+      CELL: ref => {
+        const a = normalizeAddr(ref);
+        if(!a) throw new Error("Invalid cell reference: "+ref);
+        return evaluateCell(a, stack);
+      },
+      RANGE: (a,b) => rangeValues(a,b,stack),
+      SUM: (...v) => numeric(v).reduce((a,b)=>a+b,0),
+      AVG: (...v) => { const n=numeric(v); return n.length ? n.reduce((a,b)=>a+b,0)/n.length : 0; },
+      MIN: (...v) => { const n=numeric(v); return n.length ? Math.min(...n) : 0; },
+      MAX: (...v) => { const n=numeric(v); return n.length ? Math.max(...n) : 0; },
+      COUNT: (...v) => numeric(v).length,
+      NOW: () => new Date(),
+      TODAY: () => { const d=new Date(); d.setHours(0,0,0,0); return d; },
+      DATE: (y,m,d) => new Date(Number(y),Number(m)-1,Number(d)),
+      DATETIME: (y,m,d,h=0,min=0,s=0,msv=0) => new Date(Number(y),Number(m)-1,Number(d),Number(h),Number(min),Number(s),Number(msv)),
+      YEAR: v => asDate(v).getFullYear(),
+      MONTH: v => asDate(v).getMonth()+1,
+      DAY: v => asDate(v).getDate(),
+      WEEK: v => isoWeek(v),
+      WEEKDAY: v => { const d=asDate(v).getDay(); return d===0 ? 7 : d; },
+      HOUR: v => asDate(v).getHours(),
+      MINUTE: v => asDate(v).getMinutes(),
+      SECOND: v => asDate(v).getSeconds(),
+      MILLISECOND: v => asDate(v).getMilliseconds(),
+      DAYS: (a,b) => ms(a,b)/86400000,
+      MONTHS: (a,b) => monthDiff(a,b),
+      WEEKS: (a,b) => ms(a,b)/(7*86400000),
+      HOURS: (a,b) => ms(a,b)/3600000,
+      MINUTES: (a,b) => ms(a,b)/60000,
+      SECONDS: (a,b) => ms(a,b)/1000,
+      MILLISECONDS: (a,b) => ms(a,b),
+      ADD_MONTHS: (v,n) => add(v,d=>d.setMonth(d.getMonth()+Number(n))),
+      ADD_WEEKS: (v,n) => add(v,d=>d.setDate(d.getDate()+7*Number(n))),
+      ADD_DAYS: (v,n) => add(v,d=>d.setDate(d.getDate()+Number(n))),
+      ADD_HOURS: (v,n) => add(v,d=>d.setTime(d.getTime()+Number(n)*3600000)),
+      ADD_MINUTES: (v,n) => add(v,d=>d.setTime(d.getTime()+Number(n)*60000)),
+      ADD_SECONDS: (v,n) => add(v,d=>d.setTime(d.getTime()+Number(n)*1000)),
+      ADD_MILLISECONDS: (v,n) => add(v,d=>d.setTime(d.getTime()+Number(n))),
+      DATE_FORMAT: dateFormat,
+      EPOCH_MS: v => asDate(v).getTime()
+    };
+  }
+
+  function transformFormulaExpression(expr){
+    let out="", i=0, quote=null, escape=false;
+    while(i<expr.length){
+      const ch=expr[i];
+
+      if(quote){
+        out+=ch;
+        if(escape){ escape=false; i++; continue; }
+        if(ch==="\\"){ escape=true; i++; continue; }
+        if(ch===quote){ quote=null; }
+        i++; continue;
+      }
+
+      if(ch==="'" || ch==='"' || ch==="`"){
+        quote=ch; out+=ch; i++; continue;
+      }
+
+      const prev = i>0 ? expr[i-1] : "";
+      const boundaryBefore = !/[A-Za-z0-9_$]/.test(prev) && prev!==".";
+      if(boundaryBefore){
+        const rest=expr.slice(i);
+        const range = /^(\$?[A-Z]{1,3}\$?\d+)\s*:\s*(\$?[A-Z]{1,3}\$?\d+)(?![A-Za-z0-9_])/.exec(rest);
+        if(range){
+          out += `RANGE("${range[1]}","${range[2]}")`;
+          i += range[0].length;
+          continue;
+        }
+        const ref = /^(\$?[A-Z]{1,3}\$?\d+)(?![A-Za-z0-9_])/.exec(rest);
+        if(ref && ref[1].includes("$")){
+          out += `CELL("${ref[1]}")`;
+          i += ref[0].length;
+          continue;
+        }
+      }
+
+      out+=ch;
+      i++;
+    }
+    return out;
+  }
+
+  function evaluateCell(addr, stack=[]){
+    if(calcCache.has(addr)) return calcCache.get(addr);
+    if(stack.includes(addr)) throw new Error("Circular reference: "+[...stack,addr].join(" → "));
+
+    const cell=getCell(addr);
+    const raw=cell.raw ?? "";
+    if(typeof raw!=="string" || !raw.startsWith("=")){
+      const val=coerceLiteral(String(raw ?? ""));
+      calcCache.set(addr,val);
+      return val;
+    }
+
+    const nextStack=[...stack,addr];
+    try{
+      const expr=transformFormulaExpression(raw.slice(1));
+      const helpers=helpersFor(nextStack);
+
+      const scope = new Proxy(helpers,{
+        has(){ return true; },
+        get(target,prop){
+          if(prop===Symbol.unscopables) return undefined;
+          if(typeof prop==="string"){
+            if(Object.prototype.hasOwnProperty.call(target,prop)) return target[prop];
+            if(/^[A-Z]{1,3}\d+$/.test(prop)){
+              const p=parseAddr(prop);
+              if(!p || p.row<0 || p.col<0 || p.row>=rows || p.col>=cols) return "";
+              return evaluateCell(prop,nextStack);
+            }
+            if(prop in globalThis) return globalThis[prop];
+          }
+          return undefined;
+        },
+        set(){ throw new Error("Formula scope is read-only"); }
+      });
+
+      const fn = new Function("scope", `with(scope){ return (${expr}); }`);
+      const value=fn(scope);
+      calcCache.set(addr,value);
+      return value;
+    }catch(err){
+      const e={__error:true,message:err?.message || String(err)};
+      calcCache.set(addr,e);
+      return e;
+    }
+  }
+
+  function displayValue(value){
+    if(value && value.__error) return "#ERR: "+value.message;
+    if(value instanceof Date) return dateFormat(value);
+    if(value === undefined) return "";
+    if(value === null) return "null";
+    if(typeof value === "number"){
+      if(!Number.isFinite(value)) return String(value);
+      return Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(15)));
+    }
+    if(typeof value === "object"){
+      try{return JSON.stringify(value);}
+      catch{return String(value);}
+    }
+    return String(value);
+  }
+
+  function recalculate(render=true){
+    calcCache=new Map();
+    if(render){
+      document.querySelectorAll("td.cell").forEach(td=>{
+        const addr=td.dataset.addr;
+        const value=evaluateCell(addr,[]);
+        td.textContent=displayValue(value);
+        td.classList.toggle("error",!!(value && value.__error));
+        applyStyleToElement(td,getCell(addr).style||{});
+      });
+      if(active) syncToolbar();
+    }
+    statusLeft.textContent="Recalculated "+new Date().toLocaleTimeString();
+  }
+
+  function applyStyleToElement(el, style){
+    el.style.backgroundColor=style.bg || "";
+    el.style.color=style.color || "";
+    el.style.textAlign=style.align || "";
+    el.style.fontWeight=style.bold ? "700" : "";
+    el.style.fontStyle=style.italic ? "italic" : "";
+  }
+
+  function buildGrid(){
+    colHeaders.innerHTML='<th class="corner"></th>';
+    for(let c=0;c<cols;c++){
+      const th=document.createElement("th");
+      th.className="col-header";
+      th.textContent=colToName(c);
+      th.dataset.col=c;
+      colHeaders.appendChild(th);
+    }
+
+    const frag=document.createDocumentFragment();
+    for(let r=0;r<rows;r++){
+      const tr=document.createElement("tr");
+      const th=document.createElement("th");
+      th.className="row-header";
+      th.textContent=String(r+1);
+      th.dataset.row=r;
+      tr.appendChild(th);
+
+      for(let c=0;c<cols;c++){
+        const td=document.createElement("td");
+        td.className="cell";
+        td.tabIndex=-1;
+        td.dataset.row=r;
+        td.dataset.col=c;
+        td.dataset.addr=addrOf(r,c);
+        tr.appendChild(td);
+      }
+      frag.appendChild(tr);
+    }
+    sheetBody.innerHTML="";
+    sheetBody.appendChild(frag);
+    recalculate(true);
+    updateSelectionClasses();
+    statusRight.textContent=`${rows} rows × ${cols} columns`;
+  }
+
+  function getCellEl(row,col){
+    return sheetBody.rows[row]?.cells[col+1] || null;
+  }
+
+  function canonicalSelection(){
+    return {
+      r1:Math.min(selection.r1,selection.r2),
+      r2:Math.max(selection.r1,selection.r2),
+      c1:Math.min(selection.c1,selection.c2),
+      c2:Math.max(selection.c1,selection.c2)
+    };
+  }
+
+  function forEachSelected(fn){
+    const s=canonicalSelection();
+    for(let r=s.r1;r<=s.r2;r++) for(let c=s.c1;c<=s.c2;c++) fn(r,c,addrOf(r,c));
+  }
+
+  function updateSelectionClasses(){
+    document.querySelectorAll("td.cell.selected,td.cell.active").forEach(el=>el.classList.remove("selected","active"));
+    forEachSelected((r,c)=>{
+      const el=getCellEl(r,c);
+      if(el) el.classList.add("selected");
+    });
+    const a=getCellEl(active.row,active.col);
+    if(a) a.classList.add("active");
+  }
+
+  function setActive(row,col,extend=false,scroll=true){
+    row=Math.max(0,Math.min(rows-1,row));
+    col=Math.max(0,Math.min(cols-1,col));
+    active={row,col};
+
+    if(extend){
+      selection={r1:anchor.row,c1:anchor.col,r2:row,c2:col};
+    }else{
+      anchor={row,col};
+      selection={r1:row,c1:col,r2:row,c2:col};
+    }
+    updateSelectionClasses();
+    syncToolbar();
+    if(scroll) getCellEl(row,col)?.scrollIntoView({block:"nearest",inline:"nearest"});
+  }
+
+  function syncToolbar(){
+    const addr=addrOf(active.row,active.col);
+    nameBox.value=addr;
+    formulaBar.value=getCell(addr).raw || "";
+    const style=getCell(addr).style || {};
+    boldBtn.classList.toggle("active",!!style.bold);
+    italicBtn.classList.toggle("active",!!style.italic);
+    alignSelect.value=style.align || "left";
+    bgColor.value=normalizeHexColor(style.bg || "#ffffff");
+    textColor.value=normalizeHexColor(style.color || "#171a21");
+    statusLeft.textContent=`${addr}${canonicalSelection().r1!==canonicalSelection().r2 || canonicalSelection().c1!==canonicalSelection().c2 ? " — range selected" : ""}`;
+  }
+
+  function normalizeHexColor(v){
+    if(/^#[0-9a-f]{6}$/i.test(v)) return v;
+    const ctx=document.createElement("canvas").getContext("2d");
+    ctx.fillStyle=v;
+    const normalized=ctx.fillStyle;
+    return /^#[0-9a-f]{6}$/i.test(normalized) ? normalized : "#ffffff";
+  }
+
+  function setRaw(addr,raw){
+    const cell=ensureCell(addr);
+    cell.raw=String(raw ?? "");
+    cleanupCell(addr);
+  }
+
+  function commitFormulaBar(){
+    const addr=addrOf(active.row,active.col);
+    setRaw(addr,formulaBar.value);
+    persist();
+    recalculate(true);
+  }
+
+  function startEdit(row=active.row,col=active.col,initial=null){
+    commitEditor();
+    setActive(row,col,false,false);
+    const td=getCellEl(row,col);
+    if(!td) return;
+    const addr=addrOf(row,col);
+    editAddr=addr;
+
+    const tdRect=td.getBoundingClientRect();
+    const vpRect=viewport.getBoundingClientRect();
+    editor.style.left=(tdRect.left-vpRect.left+viewport.scrollLeft)+"px";
+    editor.style.top=(tdRect.top-vpRect.top+viewport.scrollTop)+"px";
+    editor.style.width=Math.max(tdRect.width,220)+"px";
+    editor.style.height=Math.max(tdRect.height,30)+"px";
+    editor.value=initial!==null ? initial : (getCell(addr).raw || "");
+    editor.style.display="block";
+    td.classList.add("editing");
+    editor.focus();
+    if(initial===null) editor.select();
+    else editor.setSelectionRange(editor.value.length,editor.value.length);
+  }
+
+  function commitEditor(move=null){
+    if(!editAddr) return;
+    const p=parseAddr(editAddr);
+    setRaw(editAddr,editor.value);
+    getCellEl(p.row,p.col)?.classList.remove("editing");
+    editor.style.display="none";
+    editAddr=null;
+    persist();
+    recalculate(true);
+
+    if(move){
+      if(move==="down") setActive(p.row+1,p.col);
+      if(move==="right") setActive(p.row,p.col+1);
+    }
+  }
+
+  function cancelEditor(){
+    if(!editAddr) return;
+    const p=parseAddr(editAddr);
+    getCellEl(p.row,p.col)?.classList.remove("editing");
+    editor.style.display="none";
+    editAddr=null;
+    syncToolbar();
+  }
+
+  function applyStylePatch(patch){
+    forEachSelected((r,c,addr)=>{
+      const cell=ensureCell(addr);
+      cell.style ||= {};
+      Object.assign(cell.style,patch);
+      cleanupCell(addr);
+    });
+    persist();
+    recalculate(true);
+  }
+
+  function clearFormatting(){
+    forEachSelected((r,c,addr)=>{
+      const cell=ensureCell(addr);
+      cell.style={};
+      cleanupCell(addr);
+    });
+    persist(); recalculate(true);
+  }
+
+  function clearSelected(){
+    forEachSelected((r,c,addr)=>{
+      const cell=ensureCell(addr);
+      cell.raw="";
+      cleanupCell(addr);
+    });
+    persist(); recalculate(true);
+  }
+
+  function shiftRef(ref,rowDelta,colDelta){
+    const m=/^(\$?)([A-Z]{1,3})(\$?)(\d+)$/.exec(ref);
+    if(!m) return ref;
+    const absCol=m[1]==="$", absRow=m[3]==="$";
+    let col=nameToCol(m[2]), row=Number(m[4])-1;
+    if(!absCol) col+=colDelta;
+    if(!absRow) row+=rowDelta;
+    if(col<0 || row<0) return "#REF!";
+    return (absCol?"$":"")+colToName(col)+(absRow?"$":"")+(row+1);
+  }
+
+  function shiftFormula(formula,rowDelta,colDelta){
+    if(typeof formula!=="string" || !formula.startsWith("=")) return formula;
+    let expr=formula, out="", i=0, quote=null, escape=false;
+
+    while(i<expr.length){
+      const ch=expr[i];
+      if(quote){
+        out+=ch;
+        if(escape){escape=false;i++;continue;}
+        if(ch==="\\"){escape=true;i++;continue;}
+        if(ch===quote) quote=null;
+        i++; continue;
+      }
+      if(ch==="'" || ch==='"' || ch==="`"){
+        quote=ch;out+=ch;i++;continue;
+      }
+
+      const prev=i>0?expr[i-1]:"";
+      const boundaryBefore=!/[A-Za-z0-9_$]/.test(prev) && prev!==".";
+      if(boundaryBefore){
+        const rest=expr.slice(i);
+        const range=/^(\$?[A-Z]{1,3}\$?\d+)\s*:\s*(\$?[A-Z]{1,3}\$?\d+)(?![A-Za-z0-9_])/.exec(rest);
+        if(range){
+          const a=shiftRef(range[1],rowDelta,colDelta);
+          const b=shiftRef(range[2],rowDelta,colDelta);
+          out+=a+":"+b;
+          i+=range[0].length;
+          continue;
+        }
+        const ref=/^(\$?[A-Z]{1,3}\$?\d+)(?![A-Za-z0-9_])/.exec(rest);
+        if(ref){
+          // Leave probable object-literal property keys such as {A1: 5} unchanged.
+          let j=i+ref[0].length;
+          while(/\s/.test(expr[j]||"")) j++;
+          let k=i-1;
+          while(k>=0 && /\s/.test(expr[k])) k--;
+          const prevSig=expr[k]||"";
+          if(expr[j]===":" && (prevSig==="{" || prevSig===",")){
+            out+=ref[0]; i+=ref[0].length; continue;
+          }
+          out+=shiftRef(ref[1],rowDelta,colDelta);
+          i+=ref[0].length;
+          continue;
+        }
+      }
+      out+=ch; i++;
+    }
+    return out;
+  }
+
+  function copySelection(){
+    const s=canonicalSelection();
+    const matrix=[];
+    const display=[];
+    for(let r=s.r1;r<=s.r2;r++){
+      const row=[], drow=[];
+      for(let c=s.c1;c<=s.c2;c++){
+        const addr=addrOf(r,c), cell=getCell(addr);
+        row.push({sourceRow:r,sourceCol:c,raw:cell.raw||"",style:{...(cell.style||{})}});
+        drow.push(displayValue(evaluateCell(addr,[])));
+      }
+      matrix.push(row); display.push(drow);
+    }
+    const text=display.map(r=>r.join("\t")).join("\n");
+    internalClipboard={matrix,text};
+    navigator.clipboard?.writeText(text).catch(()=>{});
+    statusLeft.textContent=`Copied ${matrix.length} × ${matrix[0]?.length||0}`;
+  }
+
+  function pasteInternal(){
+    if(!internalClipboard) return;
+    internalClipboard.matrix.forEach((srcRow,dr)=>{
+      srcRow.forEach((src,dc)=>{
+        const r=active.row+dr,c=active.col+dc;
+        if(r>=rows || c>=cols) return;
+        const addr=addrOf(r,c);
+        cells[addr]={
+          raw:shiftFormula(src.raw,r-src.sourceRow,c-src.sourceCol),
+          style:{...src.style}
+        };
+        cleanupCell(addr);
+      });
+    });
+    persist(); recalculate(true);
+  }
+
+  function pastePlainText(text){
+    const lines=text.replace(/\r/g,"").split("\n");
+    lines.forEach((line,dr)=>{
+      const vals=line.split("\t");
+      vals.forEach((val,dc)=>{
+        const r=active.row+dr,c=active.col+dc;
+        if(r<rows && c<cols) setRaw(addrOf(r,c),val);
+      });
+    });
+    persist(); recalculate(true);
+  }
+
+  function persist(){
+    const payload={version:1,rows,cols,cells};
+    try{localStorage.setItem(STORAGE_KEY,JSON.stringify(payload));}
+    catch{}
+  }
+
+  function restore(){
+    try{
+      const raw=localStorage.getItem(STORAGE_KEY);
+      if(!raw) return false;
+      const data=JSON.parse(raw);
+      if(data && data.version===1){
+        rows=Math.max(1,Math.min(MAX_ROWS,Number(data.rows)||DEFAULT_ROWS));
+        cols=Math.max(1,Math.min(MAX_COLS,Number(data.cols)||DEFAULT_COLS));
+        cells=data.cells && typeof data.cells==="object" ? data.cells : Object.create(null);
+        return true;
+      }
+    }catch{}
+    return false;
+  }
+
+  function downloadJson(){
+    const payload=JSON.stringify({version:1,rows,cols,cells},null,2);
+    const blob=new Blob([payload],{type:"application/json"});
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download="spreadsheet-workbook.json";
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  }
+
+  async function loadJsonFile(file){
+    const text=await file.text();
+    const data=JSON.parse(text);
+    if(!data || data.version!==1) throw new Error("Unsupported workbook file");
+    rows=Math.max(1,Math.min(MAX_ROWS,Number(data.rows)||DEFAULT_ROWS));
+    cols=Math.max(1,Math.min(MAX_COLS,Number(data.cols)||DEFAULT_COLS));
+    cells=data.cells && typeof data.cells==="object" ? data.cells : Object.create(null);
+    persist();
+    buildGrid();
+    setActive(0,0);
+  }
+
+  function growRows(n){
+    rows=Math.min(MAX_ROWS,rows+n);
+    persist(); buildGrid(); setActive(active.row,active.col,false,false);
+  }
+  function growCols(n){
+    cols=Math.min(MAX_COLS,cols+n);
+    persist(); buildGrid(); setActive(active.row,active.col,false,false);
+  }
+
+  sheetBody.addEventListener("mousedown",e=>{
+    const td=e.target.closest("td.cell");
+    if(!td) return;
+    if(editAddr) commitEditor();
+    const row=Number(td.dataset.row), col=Number(td.dataset.col);
+    mouseSelecting=true;
+    if(e.shiftKey){
+      active={row,col};
+      selection={r1:anchor.row,c1:anchor.col,r2:row,c2:col};
+      updateSelectionClasses(); syncToolbar();
+    }else setActive(row,col,false,false);
+    e.preventDefault();
+  });
+
+  sheetBody.addEventListener("mouseover",e=>{
+    if(!mouseSelecting) return;
+    const td=e.target.closest("td.cell");
+    if(!td) return;
+    const row=Number(td.dataset.row),col=Number(td.dataset.col);
+    active={row,col};
+    selection={r1:anchor.row,c1:anchor.col,r2:row,c2:col};
+    updateSelectionClasses(); syncToolbar();
+  });
+
+  document.addEventListener("mouseup",()=>mouseSelecting=false);
+
+  sheetBody.addEventListener("dblclick",e=>{
+    const td=e.target.closest("td.cell");
+    if(td) startEdit(Number(td.dataset.row),Number(td.dataset.col));
+  });
+
+  formulaBar.addEventListener("keydown",e=>{
+    if(e.key==="Enter"){e.preventDefault();commitFormulaBar();setActive(active.row+1,active.col);}
+    if(e.key==="Escape"){e.preventDefault();syncToolbar();formulaBar.blur();}
+  });
+  formulaBar.addEventListener("change",commitFormulaBar);
+
+  nameBox.addEventListener("keydown",e=>{
+    if(e.key==="Enter"){
+      const p=parseAddr(nameBox.value);
+      if(p && p.row<rows && p.col<cols) setActive(p.row,p.col);
+      else syncToolbar();
+      nameBox.blur();
+    }
+  });
+
+  editor.addEventListener("input",()=>{
+    editor.style.height="auto";
+    editor.style.height=Math.min(180,Math.max(30,editor.scrollHeight))+"px";
+  });
+
+  editor.addEventListener("keydown",e=>{
+    if(e.key==="Escape"){e.preventDefault();cancelEditor();return;}
+    if(e.key==="Enter" && !e.shiftKey && !e.altKey){
+      e.preventDefault();commitEditor("down");return;
+    }
+    if(e.key==="Tab"){
+      e.preventDefault();commitEditor("right");return;
+    }
+  });
+
+  document.addEventListener("keydown",e=>{
+    if(editAddr || document.activeElement===formulaBar || document.activeElement===nameBox) return;
+    const mod=e.ctrlKey||e.metaKey;
+
+    if(mod && e.key.toLowerCase()==="c"){e.preventDefault();copySelection();return;}
+    if(mod && e.key.toLowerCase()==="a"){
+      e.preventDefault();
+      anchor={row:0,col:0};active={row:rows-1,col:cols-1};
+      selection={r1:0,c1:0,r2:rows-1,c2:cols-1};updateSelectionClasses();syncToolbar();return;
+    }
+    if(e.key==="Delete" || e.key==="Backspace"){e.preventDefault();clearSelected();return;}
+    if(e.key==="F2"){e.preventDefault();startEdit();return;}
+
+    const arrows={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]};
+    if(arrows[e.key]){
+      e.preventDefault();
+      const [dr,dc]=arrows[e.key];
+      setActive(active.row+dr,active.col+dc,e.shiftKey);return;
+    }
+    if(e.key==="Enter"){e.preventDefault();setActive(active.row+1,active.col,e.shiftKey);return;}
+    if(e.key==="Tab"){e.preventDefault();setActive(active.row,active.col+(e.shiftKey?-1:1));return;}
+
+    if(!mod && !e.altKey && e.key.length===1){
+      e.preventDefault();startEdit(active.row,active.col,e.key);
+    }
+  });
+
+  document.addEventListener("paste",e=>{
+    if(editAddr || document.activeElement===formulaBar) return;
+    const text=e.clipboardData?.getData("text/plain") ?? "";
+    if(!text && !internalClipboard) return;
+    e.preventDefault();
+    if(internalClipboard && text===internalClipboard.text) pasteInternal();
+    else pastePlainText(text);
+  });
+
+  boldBtn.addEventListener("click",()=>{
+    const style=getCell(addrOf(active.row,active.col)).style||{};
+    applyStylePatch({bold:!style.bold});
+  });
+  italicBtn.addEventListener("click",()=>{
+    const style=getCell(addrOf(active.row,active.col)).style||{};
+    applyStylePatch({italic:!style.italic});
+  });
+  alignSelect.addEventListener("change",()=>applyStylePatch({align:alignSelect.value}));
+  bgColor.addEventListener("input",()=>applyStylePatch({bg:bgColor.value}));
+  textColor.addEventListener("input",()=>applyStylePatch({color:textColor.value}));
+  document.getElementById("clearFormatBtn").addEventListener("click",clearFormatting);
+  document.getElementById("recalcBtn").addEventListener("click",()=>recalculate(true));
+  document.getElementById("addRowsBtn").addEventListener("click",()=>growRows(50));
+  document.getElementById("addColsBtn").addEventListener("click",()=>growCols(10));
+  document.getElementById("saveBtn").addEventListener("click",downloadJson);
+  document.getElementById("loadBtn").addEventListener("click",()=>document.getElementById("fileInput").click());
+
+  document.getElementById("fileInput").addEventListener("change",async e=>{
+    const file=e.target.files?.[0];
+    if(!file) return;
+    try{await loadJsonFile(file);}
+    catch(err){alert(err.message||String(err));}
+    finally{e.target.value="";}
+  });
+
+  document.getElementById("newBtn").addEventListener("click",()=>{
+    if(!confirm("Clear the current workbook?")) return;
+    cells=Object.create(null);rows=DEFAULT_ROWS;cols=DEFAULT_COLS;persist();buildGrid();setActive(0,0);
+  });
+
+  const helpDialog=document.getElementById("helpDialog");
+  document.getElementById("helpBtn").addEventListener("click",()=>helpDialog.showModal());
+  document.getElementById("closeHelpBtn").addEventListener("click",()=>helpDialog.close());
+
+  restore();
+  buildGrid();
+  setActive(0,0,false,false);
+
+  // Public debugging/extension hook.
+  window.JSSheet = Object.freeze({
+    getCell: addr => ({...getCell(String(addr).toUpperCase())}),
+    setCell: (addr,raw) => { const a=normalizeAddr(addr); if(!a) throw new Error("Invalid address"); setRaw(a,raw); persist(); recalculate(true); },
+    recalculate: () => recalculate(true),
+    dateFormat
+  });
+})();
+</script>
+</body>
+</html>
